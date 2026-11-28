@@ -1,0 +1,151 @@
+#Quick Recap:-
+RHOCP/
+ OpenShift Virtualization enabled/
+   namespace/
+     1- KubeVirt COntainer/
+	     LibVirt + QEMU/KVM + VM-1
+	    
+	 2- KubeVirt COntainer/
+	     LibVirt + QEMU/KVM + VM-2
+	
+	 3- KubeVirt COntainer/
+	     LibVirt + QEMU/KVM + VM-3 
+		 
+	FYI- 
+	 - KubeVirt COntainer -> Special POD (provides the runtime to create VMs within it).
+
+POint-1) OpenShift Virtualization based on KubeVirt,which adds VM lifecycle management inside k8s (Major Components).
+
+1-) virt-api (Cluster level component).
+ - Provides REST API entry point for Virtual Machine operation.
+ - Validates VM CRDs (Like VirtualMachine, VirtualMachineInstance)
+   $ oc get vm   (VM's defination) 
+   $ oc get vmi  (Actual Virtual Machine instance).
+ - Example:-
+     Admin send "oc create -f my-vm.yaml" -> API Server -> virt-api validate -> Create resource and stored in ETCD.
+
+2-) virt-controller (CLuster level component).
+ - Responsible for lifecycle of VirtualMachineInstance (VMIs).
+ - Taks:-
+    - Create pods (KubeVirt Container) for running VMs.
+	- Handles shutdown, restart, scale etc.
+ - Example:-
+    If VM CRD show:-
+	  running: true 
+	It mean, virt-controller created a pod with virt-launcher to run that VMs (created via CRD).
+	FYI- Create VM via Template,instance,yaml. 
+	
+	NOte:- 
+	 Custom Resource Defination (CRD).
+	 Custom Resource (CR).
+
+3-) virt-handler (Node-level DaemonSet).
+ - Run one pod on each node (virt-handler).
+ - Responsibilities:-
+   - Watches for VM pod changes.
+   - Manage node-local operations (Like cgroups, kernel modules, CPU pinning).
+   
+- Example:- 
+  If virtual machine dedicated CPUs -> virt-handler performs pinning on that node.
+---------------------------
+  KVM based Virtualization  (KVM as engine + KVM manager "CLI/UI")
+  KVM - KubeVirt based Virtualization (KVM as engine + KubeVirt as Platform )
+---------------------------
+
+4-) virt-launcher (Pod Level component).
+ Runs inside each VM pod.
+ - Start the virtual machine process using local libvirt.
+ - Monitors the VM until it stops.
+   virt-launcher pod (Runtime required to create virtual machine).
+   
+   virt-launcher pod [LibVirt + QEMU/KVM + VM-1]
+   Once virtual machine started.
+   $ oc get pods (launcher pod)
+   $ oc get vm 
+   $ oc get vmi 
+   
+ - Example:-
+   User Start VM -> virt-launcher create QEMU process -> virtual machine boots -> Virt-launcher monitors till shutdown.
+   
+5-) libvirtd (define the VM so that QEMU emulate the respective hardware).
+  - Each VM pod contains a restricted libvirt instance.
+  - Example:-
+    VM boot process:-
+	 virt-launcher -> libvirt -> start QEMU VM on KVM hypervisor.
+	 
+
+POint-2) HyperConverged operator (hco).
+  - HCO means Master operator that deploys all required virtualization operator.
+  - It bundles:-
+    CDI (data importer) [Block/File Storage] -> COntainer Data Importer
+  - SSP (tmpletes, boot sources)
+  - CNV Operator 
+  - HostPath Provisinor 
+  - Network Addons 
+  - Webhook validation 
+  - CLI download tools.
+
+Resource and their roles:-  
+1- hco-webhook:- 
+   - Validates CR 
+   - Example:- 
+     Block invalid VM config. 
+
+2- hyperconverged-cluster-cli-download:-
+   - provides virtctl for KubeVirt CLI operations.
+   - Example:-
+     User can download virtctl binary from cluster 
+
+3- Main operator:-
+   - Main Virtualization Operator.
+   - Example:-
+     Deploy KubeVirt CRDs.
+
+4-) ssp-kubevirt-hyperconverged:-
+   - ssp operator 
+   - Provides VM template like RHEL, Window, CentOS etc.
+   
+5-) cdi-kubevirt-hyperconverged:-
+    - Enable Data Import 
+	- Upload ISO to PVC.
+	- Example:-
+	  While creating VMs (KubeVirt based), need to provide ISO/template/OS-on-disk (Boot disk - Installed OS). 
+      When creating OS-disk -> CDI (StorageClass -> PV -> PVC).
+
+6-) NetworkAddonsCOnfig:- 	  
+    - Network Features 
+	- Example -> Multus, Bridge, OVN plugins.
+	
+7-) hostpath-provisioner-operator 
+    - Storage part 
+	- Local PV storage for VM disk.
+	
+
+POint-3) Operator CRs Deployed by HCO (CRs include).
+ - CDI CR -> enbale disk upload 
+ - HPP CR -> Local storage for Vms 
+ - Network Addons CR -> 2nd CNI - Multus with NMstate 
+ - SSP CR -> Template
+ - KubeVirt CR -> Virtualization engine.
+
+ashifali-ship-it 
+
+
+
+
+
+
+
+
+
+
+	---------------------
+	K8s Storage angle:-
+	 Block/File Storage.
+	 Actual Storage -> StorageClass -> PersistentVolume (pv) -> PersistentVolumeClaim (pvc) -> mount using CSI plugins.
+	 
+	 Object Storage.
+     Actual Storage -> StorageClass -> Object Bucket -> ObjectBucketClaim (pvc) -> connectivity via S3 API.
+	--------------------- 
+	
+   
